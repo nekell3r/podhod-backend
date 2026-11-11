@@ -12,6 +12,10 @@ JSON fields use camelCase. All date-only keys are `YYYY-MM-DD`; week starts must
 | `PUT /v1/template` | `{expectedRevision,requestID,days}` → template |
 | `GET /v1/cycle` | `{revision,document:{version:1,plan:null\|{id,startWeek,timezone,repeats,weeks}}}` |
 | `PUT /v1/cycle` | `{expectedRevision,requestID,document}` → cycle record |
+| `GET /v1/saved-templates` | `{revision,document:{version:1,templates:[]}}` |
+| `PUT /v1/saved-templates` | `{expectedRevision,requestID,document}` → saved templates record |
+| `GET /v1/creatine/{date}` | `{revision,document:{version:1,date,takenAt:null\|timestamp}}` |
+| `PUT /v1/creatine/{date}` | `{expectedRevision,requestID,document}` → creatine record |
 | `GET /v1/weeks/{weekStart}?timezone=Europe/Moscow` | `{weekStart,timezone,revision,workouts,plannedMuscleVolume}` |
 | `PUT /v1/weeks/{weekStart}` | `{expectedRevision,requestID,timezone,workouts}` → week |
 | `POST /v1/weeks/{weekStart}/move` | `{expectedRevision,requestID,workoutID,plannedDate}` → week |
@@ -66,11 +70,44 @@ per exercise, with primary winning over secondary. Unknown/custom IDs remain exp
 unmapped; names are never guessed. These are planned set estimates, not measured physiological
 load or completed workout totals.
 
-Schedule routes require `schedule:read` or `schedule:write`; active/history/protein routes require the corresponding `workout:*` scope. Empty template reads contain seven empty days; empty week/protein reads return revision zero without writing records.
+Schedule routes require `schedule:read` or `schedule:write`; active/history/protein/creatine routes require the corresponding `workout:*` scope. Empty template reads contain seven empty days; empty week/protein reads return revision zero without writing records.
 
 Every mutable resource has a separate revision. Writes use an expected revision and UUID request ID. PostgreSQL serializes owner mutations transactionally and records idempotent results atomically with the update. A stale revision returns HTTP 409 with `{error:{code:"revision_conflict",message,currentRevision}}`; it never silently overwrites a newer state. Reusing a request ID for a different operation is rejected. One scheduled workout per day is supported; moves remain within the selected week and an occupied target returns 409.
 
 Calendar edits do not rewrite active or completed workout snapshots. Skipping an active exercise preserves completed sets and incomplete drafts; skipping an already completed exercise is rejected. Unskipping selects that exercise again. Rest-setting changes preserve an already running timer. Appending history does not clear active state: clients upload history first, then explicitly clear active state with its own CAS. Finished sessions accept identical replays and reject changed content.
+
+## Saved week templates and creatine
+
+`/v1/saved-templates` uses `schedule:read/write` and the separate storage key
+`saved-templates`. Its document is `{version:1,templates:[{id,name,days,structureVersion?}]}`.
+Up to 20 snapshots are supported, with unique UUIDs, nonblank names of at most 80
+Unicode scalar values, and exactly seven unique weekdays per snapshot. Days use
+the same exercise, context and superset rules as `/v1/template`; cycle references
+are forbidden. `structureVersion:1` is required for structure metadata. An empty
+collection is `templates:[]`, not null. The existing `/v1/template` remains the
+current editable base; applying a snapshot is an explicit client action updating
+that resource. Saving, updating or deleting a snapshot does not change the current
+base, cycle, materialized weeks, active session or history. Applying a snapshot
+changes only the base; new weeks still follow an enabled cycle.
+
+`/v1/creatine/{date}` uses `workout:read/write` and a separate `creatine/YYYY-MM-DD`
+resource per owner and day. The document is `{version:1,date,takenAt}`; its date
+must match the path. `takenAt` is one optional RFC3339 timestamp, with explicit null
+for undo; no dose, meal, morning/evening counters or nutrition totals are implied.
+An absent day returns revision zero with `takenAt:null` without creating storage.
+The iPhone keys new marks by the training calendar timezone and refreshes today's
+mark from the server. The daily local reminder has its own opt-in preference and
+notification ID; enabling it does not enable protein reminders.
+
+Both resources use the existing owner isolation, revision/CAS and idempotent
+request receipts, without a SQL schema change. Clients persist the exact pending
+requestID, expectedRevision and payload before sending, retry an unknown outcome
+with that same request, and queue later edits after acknowledgment. Conflicting
+local and server documents require explicit selection with backups of both sides.
+Invalid or future stored document versions cannot be cleared by an older write.
+The additions are independent of the existing template/protein endpoints, so
+Android clients continue using those contracts without modification. Deploy the
+compatible backend before distributing an iPhone build using these endpoints.
 
 ## Workout timing
 
