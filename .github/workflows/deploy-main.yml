@@ -15,7 +15,7 @@ concurrency:
 jobs:
   verify-build-deploy:
     if: github.repository == 'nekell3r/podhod-backend' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, Linux, X64, podhod-backend]
+    runs-on: ubuntu-24.04
     timeout-minutes: 75
     services:
       postgres:
