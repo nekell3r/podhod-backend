@@ -23,6 +23,8 @@ type Repository interface {
 	Update(context.Context, Commit, func(Resource) (Resource, error)) (Resource, error)
 	History(context.Context, string) ([]WorkoutSession, error)
 	AppendHistory(context.Context, string, HistoryWrite) (WorkoutSession, error)
+	GetHistoryRecovery(context.Context, string, string) (HistoryRecoveryRecord, error)
+	RecoverHistory(context.Context, string, HistoryRecoveryWrite) (HistoryRecoveryRecord, error)
 }
 
 type Service struct{ repository Repository }

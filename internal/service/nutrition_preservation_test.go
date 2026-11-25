@@ -36,6 +36,14 @@ func (r *storedDocumentFixture) AppendHistory(context.Context, string, HistoryWr
 	return WorkoutSession{}, errors.New("unexpected workout history call")
 }
 
+func (r *storedDocumentFixture) GetHistoryRecovery(context.Context, string, string) (HistoryRecoveryRecord, error) {
+	return HistoryRecoveryRecord{}, errors.New("unexpected workout history recovery call")
+}
+
+func (r *storedDocumentFixture) RecoverHistory(context.Context, string, HistoryRecoveryWrite) (HistoryRecoveryRecord, error) {
+	return HistoryRecoveryRecord{}, errors.New("unexpected workout history recovery call")
+}
+
 func TestNutritionWriteResultDoesNotAliasCallerOrStoredSnapshots(t *testing.T) {
 	t.Parallel()
 	repo := &storedDocumentFixture{}

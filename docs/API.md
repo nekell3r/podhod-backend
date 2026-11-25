@@ -26,6 +26,8 @@ JSON fields use camelCase. All date-only keys are `YYYY-MM-DD`; week starts must
 | `POST /v1/active/skip` | `{expectedRevision,requestID,sessionID,exerciseID,isSkipped}` → active record |
 | `GET /v1/history` | `{sessions:[]}` |
 | `PUT /v1/history/{sessionID}` | `{requestID,session,removedSetIDs?}` → immutable finished session |
+| `GET /v1/history/{sessionID}/recovery` | `{session,version}` for an existing finished workout |
+| `PUT /v1/history/{sessionID}/recovery` | `{requestID,expectedVersion,session}` → `{session,version}` |
 | `GET /v1/protein/{date}` | `{date,revision,morningTakenAt?,eveningTakenAt?}` |
 | `PUT /v1/protein/{date}` | `{expectedRevision,requestID,morningTakenAt?,eveningTakenAt?}` → protein record |
 | `GET /v1/nutrition/catalog` | Public versioned food and recipe catalog, without authentication |
@@ -75,6 +77,12 @@ Schedule routes require `schedule:read` or `schedule:write`; active/history/prot
 Every mutable resource has a separate revision. Writes use an expected revision and UUID request ID. PostgreSQL serializes owner mutations transactionally and records idempotent results atomically with the update. A stale revision returns HTTP 409 with `{error:{code:"revision_conflict",message,currentRevision}}`; it never silently overwrites a newer state. Reusing a request ID for a different operation is rejected. One scheduled workout per day is supported; moves remain within the selected week and an occupied target returns 409.
 
 Calendar edits do not rewrite active or completed workout snapshots. Skipping an active exercise preserves completed sets and incomplete drafts; skipping an already completed exercise is rejected. Unskipping selects that exercise again. Rest-setting changes preserve an already running timer. Appending history does not clear active state: clients upload history first, then explicitly clear active state with its own CAS. Finished sessions accept identical replays and reject changed content.
+
+### Explicit workout history recovery
+
+Read the current finished workout and its opaque `version` with `workout:read` before offering a recovery choice. After explicit confirmation, send the replacement with the same session UUID, that version as `expectedVersion`, a new UUID `requestID`, and `workout:write`. The token subject identifies the owner. The operation requires a valid finished snapshot and preserves its structure version. It returns `404` when the owner's record is absent and `409 revision_conflict` when the reviewed copy changed. Retrying an unknown result uses the same request ID and body. A receipt from an earlier recovery does not change the current copy.
+
+Recovery atomically saves the previous server JSON under `history-recovery/<sessionID>/<requestID>` in owner-scoped training resources and updates one row in workout history. The regular history upload stays append-only. Active workouts, schedules, other history rows and OAuth scopes are unaffected. Older clients keep their local copy on seeing a changed history entry and may report a conflict. Release the endpoint before using the iPhone recovery controls.
 
 ## Saved week templates and creatine
 

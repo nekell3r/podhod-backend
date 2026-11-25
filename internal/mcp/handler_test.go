@@ -3,6 +3,7 @@ package mcptransport_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -586,6 +587,18 @@ func (r *memoryRepository) AppendHistory(
 	defer r.mu.Unlock()
 	r.history[owner] = append(r.history[owner], input.Session)
 	return input.Session, nil
+}
+
+func (r *memoryRepository) GetHistoryRecovery(context.Context, string, string) (service.HistoryRecoveryRecord, error) {
+	return service.HistoryRecoveryRecord{}, errors.New("unexpected workout history recovery call")
+}
+
+func (r *memoryRepository) RecoverHistory(
+	context.Context,
+	string,
+	service.HistoryRecoveryWrite,
+) (service.HistoryRecoveryRecord, error) {
+	return service.HistoryRecoveryRecord{}, errors.New("unexpected workout history recovery call")
 }
 
 func (r *memoryRepository) writeCount() int {

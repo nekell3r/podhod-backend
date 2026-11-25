@@ -20,6 +20,7 @@ func New(s *service.Service) http.Handler {
 	cycleRoutes(mux, s)
 	savedTemplateRoutes(mux, s)
 	creatineRoutes(mux, s)
+	historyRecoveryRoutes(mux, s)
 	mux.HandleFunc("GET /v1/profile", func(w http.ResponseWriter, r *http.Request) {
 		token := sdkauth.TokenInfoFromContext(r.Context())
 		if token == nil || token.UserID == "" {

@@ -25,6 +25,12 @@ import (
 
 func databaseService(t *testing.T) *service.Service {
 	t.Helper()
+	s, _ := databaseServiceAndStore(t)
+	return s
+}
+
+func databaseServiceAndStore(t *testing.T) (*service.Service, *storage.Postgres) {
+	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Fatal("TEST_DATABASE_URL must point to an isolated test database")
@@ -61,7 +67,7 @@ func databaseService(t *testing.T) *service.Service {
 	if err := repo.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	return service.New(repo)
+	return service.New(repo), repo
 }
 
 func requestID(index byte) string {
