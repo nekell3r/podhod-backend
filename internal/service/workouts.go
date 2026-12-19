@@ -210,6 +210,9 @@ func (session WorkoutSession) ValidateSetPreservation(previous WorkoutSession, r
 	if err := invalidStoredStructure(validateSessionStructure(previous)); err != nil {
 		return err
 	}
+	if session.Location != previous.Location {
+		return &Error{Code: "upgrade_required", Message: "workout location must be preserved"}
+	}
 	if err := session.validateStructurePreservation(previous); err != nil {
 		return err
 	}

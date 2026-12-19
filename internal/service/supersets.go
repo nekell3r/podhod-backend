@@ -127,6 +127,14 @@ func validatePlannedStructure(context *WorkoutPlanContext, groups []PlannedSuper
 }
 
 func validateSessionStructure(session WorkoutSession) error {
+	if session.Location != "" {
+		if session.Location != "home" {
+			return invalid("unknown workout location")
+		}
+		if session.ScheduledWorkoutID != nil || session.PlannedDate != nil || session.Context != nil {
+			return invalid("home workouts cannot reference a scheduled workout or program")
+		}
+	}
 	hasMetadata := session.Context != nil || len(session.Supersets) > 0
 	if err := validateStructureVersion(session.StructureVersion, hasMetadata); err != nil {
 		return err

@@ -78,6 +78,14 @@ Every mutable resource has a separate revision. Writes use an expected revision 
 
 Calendar edits do not rewrite active or completed workout snapshots. Skipping an active exercise preserves completed sets and incomplete drafts; skipping an already completed exercise is rejected. Unskipping selects that exercise again. Rest-setting changes preserve an already running timer. Appending history does not clear active state: clients upload history first, then explicitly clear active state with its own CAS. Finished sessions accept identical replays and reject changed content.
 
+### Home workouts
+
+`WorkoutSession.location` is optional. The value `"home"` identifies a standalone home workout. Gym sessions, including legacy sessions and workouts started directly from a template, omit this field. Clients must not infer location from a date, title, exercise or missing schedule link. A home workout omits `scheduledWorkoutID`, `plannedDate` and `context`. It can include supersets under the existing structure rules.
+
+The calendar still has one planned workout per date. A user can finish multiple distinct sessions on the same day, each with a fresh UUID. Only one session is active at a time. Location is preserved by rest and skip commands. Changing it for the same UUID in active state, when appending history against matching active state, or during explicit history recovery returns HTTP 409 `upgrade_required`. Immutable history and explicit discard rules remain unchanged.
+
+Deploy the backend before enabling home workouts on iOS. Older clients including Android may ignore location when displaying sessions and cannot safely edit a home session. No new scopes, routes or SQL migrations are required.
+
 ### Explicit workout history recovery
 
 Read the current finished workout and its opaque `version` with `workout:read` before offering a recovery choice. After explicit confirmation, send the replacement with the same session UUID, that version as `expectedVersion`, a new UUID `requestID`, and `workout:write`. The token subject identifies the owner. The operation requires a valid finished snapshot and preserves its structure version. It returns `404` when the owner's record is absent and `409 revision_conflict` when the reviewed copy changed. Retrying an unknown result uses the same request ID and body. A receipt from an earlier recovery does not change the current copy.

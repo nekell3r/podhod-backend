@@ -413,6 +413,75 @@ func TestSkipPreservesSetsAndRejectsWrongSession(t *testing.T) {
 	}
 }
 
+func TestSameDayHomeAndGymPreserveLocation(t *testing.T) {
+	t.Parallel()
+	s := databaseService(t)
+	ctx := t.Context()
+	start := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
+	gym := activeSession()
+	gym.StartedAt = start
+	gymEnd := start.Add(time.Hour)
+	gym.FinishedAt = &gymEnd
+	if _, err := s.AppendHistory(ctx, "owner", service.HistoryWrite{RequestID: requestID(20), Session: gym}); err != nil {
+		t.Fatal(err)
+	}
+
+	home := activeSession()
+	home.ID = requestID(7)
+	home.Location = "home"
+	home.StartedAt = start.Add(8 * time.Hour)
+	home.Exercises[0].Sets[0].Weight = "15"
+	active, err := s.ReplaceActive(ctx, "owner", service.ActiveWrite{
+		RequestID: requestID(21), State: &service.SessionState{Session: home},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	skipped, err := s.SkipExercise(ctx, "owner", service.SkipExerciseRequest{
+		RequestID: requestID(22), ExpectedRevision: active.Revision, SessionID: home.ID,
+		ExerciseID: home.Exercises[1].ID, IsSkipped: true,
+	})
+	if err != nil || skipped.State == nil || skipped.State.Session.Location != "home" {
+		t.Fatalf("skip lost home location: %v", err)
+	}
+	home = skipped.State.Session
+	legacy := home
+	legacy.Location = ""
+	var failure *service.Error
+	_, err = s.ReplaceActive(ctx, "owner", service.ActiveWrite{
+		RequestID: requestID(23), ExpectedRevision: skipped.Revision, State: &service.SessionState{Session: legacy},
+	})
+	if !errors.As(err, &failure) || failure.Code != "upgrade_required" {
+		t.Fatalf("legacy active write: %v", err)
+	}
+	end := home.StartedAt.Add(time.Hour)
+	legacy.FinishedAt = &end
+	_, err = s.AppendHistory(ctx, "owner", service.HistoryWrite{RequestID: requestID(24), Session: legacy})
+	if !errors.As(err, &failure) || failure.Code != "upgrade_required" {
+		t.Fatalf("legacy history write: %v", err)
+	}
+	home.FinishedAt = &end
+	if _, err := s.AppendHistory(ctx, "owner", service.HistoryWrite{RequestID: requestID(25), Session: home}); err != nil {
+		t.Fatal(err)
+	}
+	record, err := s.GetHistoryRecovery(ctx, "owner", home.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.RecoverHistory(ctx, "owner", home.ID, service.HistoryRecoveryWrite{
+		RequestID: requestID(26), ExpectedVersion: record.Version, Session: legacy,
+	})
+	if !errors.As(err, &failure) || failure.Code != "upgrade_required" {
+		t.Fatalf("legacy recovery: %v", err)
+	}
+	history, err := s.ListHistory(ctx, "owner")
+	if err != nil || len(history) != 2 || history[0].ID != home.ID || history[0].Location != "home" ||
+		history[1].ID != gym.ID || history[1].Location != "" ||
+		history[0].Exercises[0].Sets[0].Weight != "15" || history[1].Exercises[0].Sets[0].Weight != "60" {
+		t.Fatalf("incorrect same-day history: %+v (%v)", history, err)
+	}
+}
+
 func TestHistoryImmutableAndActiveIndependent(t *testing.T) {
 	t.Parallel()
 	s := databaseService(t)

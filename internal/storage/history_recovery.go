@@ -74,6 +74,9 @@ func (p *Postgres) RecoverHistory(
 	if current.Version != input.ExpectedVersion {
 		return result, &service.Error{Code: "revision_conflict", Message: "workout changed; review the current server copy"}
 	}
+	if current.Session.Location != input.Session.Location {
+		return result, &service.Error{Code: "upgrade_required", Message: "workout location must be preserved"}
+	}
 	if current.Session.StructureVersion > input.Session.StructureVersion {
 		return result, &service.Error{Code: "upgrade_required", Message: "update the app to preserve workout structure"}
 	}

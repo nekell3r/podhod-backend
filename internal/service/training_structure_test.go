@@ -34,6 +34,67 @@ func supersetSessionFixture() WorkoutSession {
 	}
 }
 
+func TestHomeWorkoutIsIndependentOfProgram(t *testing.T) {
+	t.Parallel()
+	session := supersetSessionFixture()
+	session.Location = "home"
+	if err := validateSession(session, false); err == nil {
+		t.Fatal("home workout accepted a program context")
+	}
+	session.Context = nil
+	if err := validateSession(session, false); err != nil {
+		t.Fatalf("standalone home superset: %v", err)
+	}
+	scheduledID, date := structureFixtureID(70), "2026-11-02"
+	session.ScheduledWorkoutID = &scheduledID
+	if err := validateSession(session, false); err == nil {
+		t.Fatal("home workout accepted a scheduled workout ID")
+	}
+	session.ScheduledWorkoutID = nil
+	session.PlannedDate = &date
+	if err := validateSession(session, false); err == nil {
+		t.Fatal("home workout accepted a planned date")
+	}
+	session.PlannedDate = nil
+	session.Location = "unknown"
+	if err := validateSession(session, false); err == nil {
+		t.Fatal("unknown location accepted")
+	}
+}
+
+func TestWorkoutLocationRoundTripAndPreservation(t *testing.T) {
+	t.Parallel()
+	gym := timedWorkoutSession()
+	legacy, err := json.Marshal(gym)
+	if err != nil || bytes.Contains(legacy, []byte(`"location"`)) {
+		t.Fatalf("legacy session encoding changed: %s (%v)", legacy, err)
+	}
+	home := gym
+	home.Location = "home"
+	data, err := json.Marshal(home)
+	if err != nil || !bytes.Contains(data, []byte(`"location":"home"`)) {
+		t.Fatalf("missing home location: %s (%v)", data, err)
+	}
+	var decoded WorkoutSession
+	if err := json.Unmarshal(data, &decoded); err != nil || !reflect.DeepEqual(decoded, home) {
+		t.Fatalf("home history did not round trip: %v", err)
+	}
+	if err := validateSession(decoded, true); err != nil {
+		t.Fatal(err)
+	}
+	var failure *Error
+	if err := gym.ValidateSetPreservation(home, nil); !errors.As(err, &failure) || failure.Code != "upgrade_required" {
+		t.Fatalf("lost home location: %v", err)
+	}
+	if err := home.ValidateSetPreservation(gym, nil); !errors.As(err, &failure) || failure.Code != "upgrade_required" {
+		t.Fatalf("changed gym location: %v", err)
+	}
+	home.ID = structureFixtureID(80)
+	if err := home.ValidateSetPreservation(gym, nil); err != nil {
+		t.Fatalf("independent home workout rejected: %v", err)
+	}
+}
+
 func cycleDocumentFixture() TrainingCycleDocument {
 	weeks := []TrainingCycleWeek{}
 	for number := 0; number < 2; number++ {

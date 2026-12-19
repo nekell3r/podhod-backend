@@ -71,6 +71,7 @@ type SessionExercise struct {
 type WorkoutSession struct {
 	ID                 string              `json:"id"`
 	Title              string              `json:"title"`
+	Location           string              `json:"location,omitempty"`
 	Weekday            int                 `json:"weekday"`
 	StartedAt          time.Time           `json:"startedAt"`
 	FinishedAt         *time.Time          `json:"finishedAt,omitempty"`
