@@ -95,34 +95,9 @@ func (s *Service) ReplaceWeek(ctx context.Context, owner, weekStart string, inpu
 			if err := validateWeekStructure(candidate); err != nil {
 				return err
 			}
-			start, err := validateWeek(weekStart, input.Timezone)
-			if err != nil {
+			candidate.WeekStart, candidate.Timezone = weekStart, input.Timezone
+			if err := validateScheduledWorkouts(candidate); err != nil {
 				return err
-			}
-			dates := map[string]bool{}
-			ids := map[string]bool{}
-			if len(input.Workouts) > 7 {
-				return invalid("a week has at most seven workouts")
-			}
-			for _, workout := range input.Workouts {
-				id := strings.ToLower(workout.ID)
-				if !validUUID(id) || ids[id] {
-					return invalid("invalid or duplicate workout id")
-				}
-				ids[id] = true
-				if err := dateInWeek(workout.PlannedDate, start); err != nil {
-					return err
-				}
-				if dates[workout.PlannedDate] {
-					return &Error{Code: "day_occupied", Message: "one workout per day is supported"}
-				}
-				dates[workout.PlannedDate] = true
-				if len(workout.Exercises) == 0 {
-					return invalid("scheduled workout requires exercises")
-				}
-				if err := validatePlans(workout.Exercises); err != nil {
-					return err
-				}
 			}
 			value.WeekStart = weekStart
 			value.Timezone = input.Timezone
@@ -145,28 +120,7 @@ func (s *Service) MoveWorkout(
 			if err := invalidStoredStructure(validateWeekStructure(*value)); err != nil {
 				return err
 			}
-			start, err := validateWeek(weekStart, value.Timezone)
-			if err != nil {
-				return err
-			}
-			if err := dateInWeek(input.PlannedDate, start); err != nil {
-				return err
-			}
-			index := -1
-			for i, workout := range value.Workouts {
-				if strings.EqualFold(workout.ID, input.WorkoutID) {
-					index = i
-					continue
-				}
-				if workout.PlannedDate == input.PlannedDate {
-					return &Error{Code: "day_occupied", Message: "destination already has a workout"}
-				}
-			}
-			if index < 0 {
-				return &Error{Code: "not_found", Message: "workout not found"}
-			}
-			value.Workouts[index].PlannedDate = input.PlannedDate
-			return nil
+			return value.moveWorkout(weekStart, input)
 		},
 	})
 }
@@ -183,25 +137,87 @@ func (s *Service) SetScheduledRest(
 			if err := invalidStoredStructure(validateWeekStructure(*value)); err != nil {
 				return err
 			}
-			if err := validateRest(input.RestSeconds, input.RestAfterExerciseSeconds); err != nil {
-				return err
-			}
-			for w := range value.Workouts {
-				if !strings.EqualFold(value.Workouts[w].ID, input.WorkoutID) {
-					continue
-				}
-				for e := range value.Workouts[w].Exercises {
-					exercise := &value.Workouts[w].Exercises[e]
-					if strings.EqualFold(exercise.ID, input.ExerciseID) {
-						exercise.RestSeconds = input.RestSeconds
-						exercise.RestAfterExerciseSeconds = input.RestAfterExerciseSeconds
-						return nil
-					}
-				}
-			}
-			return &Error{Code: "not_found", Message: "scheduled exercise not found"}
+			return value.setScheduledRest(input)
 		},
 	})
+}
+
+func validateScheduledWorkouts(week TrainingWeek) error {
+	start, err := validateWeek(week.WeekStart, week.Timezone)
+	if err != nil {
+		return err
+	}
+	dates := map[string]bool{}
+	ids := map[string]bool{}
+	if len(week.Workouts) > 7 {
+		return invalid("a week has at most seven workouts")
+	}
+	for _, workout := range week.Workouts {
+		id := strings.ToLower(workout.ID)
+		if !validUUID(id) || ids[id] {
+			return invalid("invalid or duplicate workout id")
+		}
+		ids[id] = true
+		if err := dateInWeek(workout.PlannedDate, start); err != nil {
+			return err
+		}
+		if dates[workout.PlannedDate] {
+			return &Error{Code: "day_occupied", Message: "one workout per day is supported"}
+		}
+		dates[workout.PlannedDate] = true
+		if len(workout.Exercises) == 0 {
+			return invalid("scheduled workout requires exercises")
+		}
+		if err := validatePlans(workout.Exercises); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (value *TrainingWeek) moveWorkout(weekStart string, input MoveWorkoutRequest) error {
+	start, err := validateWeek(weekStart, value.Timezone)
+	if err != nil {
+		return err
+	}
+	if err := dateInWeek(input.PlannedDate, start); err != nil {
+		return err
+	}
+	index := -1
+	for i, workout := range value.Workouts {
+		if strings.EqualFold(workout.ID, input.WorkoutID) {
+			index = i
+			continue
+		}
+		if workout.PlannedDate == input.PlannedDate {
+			return &Error{Code: "day_occupied", Message: "destination already has a workout"}
+		}
+	}
+	if index < 0 {
+		return &Error{Code: "not_found", Message: "workout not found"}
+	}
+	value.Workouts[index].PlannedDate = input.PlannedDate
+	return nil
+}
+
+func (value *TrainingWeek) setScheduledRest(input ScheduledRestRequest) error {
+	if err := validateRest(input.RestSeconds, input.RestAfterExerciseSeconds); err != nil {
+		return err
+	}
+	for w := range value.Workouts {
+		if !strings.EqualFold(value.Workouts[w].ID, input.WorkoutID) {
+			continue
+		}
+		for e := range value.Workouts[w].Exercises {
+			exercise := &value.Workouts[w].Exercises[e]
+			if strings.EqualFold(exercise.ID, input.ExerciseID) {
+				exercise.RestSeconds = input.RestSeconds
+				exercise.RestAfterExerciseSeconds = input.RestAfterExerciseSeconds
+				return nil
+			}
+		}
+	}
+	return &Error{Code: "not_found", Message: "scheduled exercise not found"}
 }
 
 func validateWeek(weekStart, timezone string) (time.Time, error) {

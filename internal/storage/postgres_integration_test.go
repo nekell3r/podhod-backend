@@ -691,3 +691,51 @@ func TestTimedHistoryRoundTripsAndRemainsImmutable(t *testing.T) {
 		t.Fatalf("timed history overwritten: %v", err)
 	}
 }
+
+func TestHomeWeekIndependentCASAndSnapshots(t *testing.T) {
+	t.Parallel()
+	svc := databaseService(t)
+	ctx := t.Context()
+	const start = "2026-10-26"
+	const owner = "owner-a"
+	booking := service.ScheduledWorkout{ID: requestID(4), PlannedDate: start, Title: "Дома", Exercises: []service.PlannedExercise{plan()}}
+	gym, err := svc.ReplaceWeek(ctx, owner, start, service.WeekWrite{RequestID: requestID(41), Timezone: "UTC", Workouts: []service.ScheduledWorkout{booking}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := service.CreateHomeWorkoutRequest{RequestID: requestID(42), Timezone: "UTC", Workout: booking}
+	home, err := svc.CreateHomeWorkout(ctx, owner, start, input)
+	if err != nil || home.Revision != 1 {
+		t.Fatalf("home %+v: %v", home, err)
+	}
+	active := activeSession()
+	active.Location = "home"
+	if _, err := svc.ReplaceActive(ctx, owner, service.ActiveWrite{RequestID: requestID(43), State: &service.SessionState{Session: active}}); err != nil {
+		t.Fatal(err)
+	}
+	move := service.MoveWorkoutRequest{RequestID: requestID(44), ExpectedRevision: 1, WorkoutID: booking.ID, PlannedDate: "2026-11-01"}
+	moved, err := svc.MoveHomeWorkout(ctx, owner, start, move)
+	if err != nil || moved.Revision != 2 {
+		t.Fatalf("move %+v: %v", moved, err)
+	}
+	if replay, err := svc.CreateHomeWorkout(ctx, owner, start, input); err != nil || replay.Revision != 1 {
+		t.Fatalf("receipt %+v: %v", replay, err)
+	}
+	move.RequestID = requestID(45)
+	var failure *service.Error
+	if _, err := svc.MoveHomeWorkout(ctx, owner, start, move); !errors.As(err, &failure) || failure.Code != "revision_conflict" {
+		t.Fatalf("stale move %v", err)
+	}
+	if got, err := svc.GetHomeWeek(ctx, owner, start, "UTC"); err != nil || got.Revision != 2 || got.Workouts[0].PlannedDate != move.PlannedDate {
+		t.Fatalf("latest %+v: %v", got, err)
+	}
+	if got, err := svc.GetWeek(ctx, owner, start, "UTC"); err != nil || got.Revision != gym.Revision || got.Workouts[0].PlannedDate != start {
+		t.Fatalf("gym %+v: %v", got, err)
+	}
+	if got, err := svc.GetHomeWeek(ctx, "owner-b", start, "UTC"); err != nil || got.Revision != 0 || len(got.Workouts) != 0 {
+		t.Fatal("owner isolation")
+	}
+	if got, err := svc.GetActive(ctx, owner); err != nil || got.Revision != 1 || got.State.Session.Title != active.Title || got.State.Session.Location != "home" {
+		t.Fatal("active changed")
+	}
+}

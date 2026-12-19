@@ -58,6 +58,22 @@ func New(s *service.Service) http.Handler {
 		}),
 	)
 	mux.HandleFunc(
+		"GET /v1/home-weeks/{weekStart}",
+		requireScope("schedule:read", func(w http.ResponseWriter, r *http.Request, owner string) {
+			zone := r.URL.Query().Get("timezone")
+			if zone == "" {
+				zone = "Europe/Moscow"
+			}
+			result, err := s.GetHomeWeek(r.Context(), owner, r.PathValue("weekStart"), zone)
+			if err != nil {
+				respond(w, nil, err)
+				return
+			}
+			view, err := s.WeekView(result)
+			respond(w, view, err)
+		}),
+	)
+	mux.HandleFunc(
 		"GET /v1/weeks/{weekStart}",
 		requireScope("schedule:read", func(w http.ResponseWriter, r *http.Request, owner string) {
 			zone := r.URL.Query().Get("timezone")

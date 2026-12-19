@@ -16,6 +16,7 @@ JSON fields use camelCase. All date-only keys are `YYYY-MM-DD`; week starts must
 | `PUT /v1/saved-templates` | `{expectedRevision,requestID,document}` → saved templates record |
 | `GET /v1/creatine/{date}` | `{revision,document:{version:1,date,takenAt:null\|timestamp}}` |
 | `PUT /v1/creatine/{date}` | `{expectedRevision,requestID,document}` → creatine record |
+| `GET /v1/home-weeks/{weekStart}?timezone=Europe/Moscow` | Independent home week, same read shape as a gym week, `schedule:read` |
 | `GET /v1/weeks/{weekStart}?timezone=Europe/Moscow` | `{weekStart,timezone,revision,workouts,plannedMuscleVolume}` |
 | `PUT /v1/weeks/{weekStart}` | `{expectedRevision,requestID,timezone,workouts}` → week |
 | `POST /v1/weeks/{weekStart}/move` | `{expectedRevision,requestID,workoutID,plannedDate}` → week |
@@ -82,9 +83,15 @@ Calendar edits do not rewrite active or completed workout snapshots. Skipping an
 
 `WorkoutSession.location` is optional. The value `"home"` identifies a standalone home workout. Gym sessions, including legacy sessions and workouts started directly from a template, omit this field. Clients must not infer location from a date, title, exercise or missing schedule link. A home workout omits `scheduledWorkoutID`, `plannedDate` and `context`. It can include supersets under the existing structure rules.
 
-The calendar still has one planned workout per date. A user can finish multiple distinct sessions on the same day, each with a fresh UUID. Only one session is active at a time. Location is preserved by rest and skip commands. Changing it for the same UUID in active state, when appending history against matching active state, or during explicit history recovery returns HTTP 409 `upgrade_required`. Immutable history and explicit discard rules remain unchanged.
+Each calendar allows one planned workout per date, so home and gym can share a date. A user can finish multiple distinct sessions on the same day, each with a fresh UUID. Only one session is active at a time. Location is preserved by rest and skip commands. Changing it for the same UUID in active state, when appending history against matching active state, or during explicit history recovery returns HTTP 409 `upgrade_required`. Immutable history and explicit discard rules remain unchanged.
 
-Deploy the backend before enabling home workouts on iOS. Older clients including Android may ignore location when displaying sessions and cannot safely edit a home session. No new scopes, routes or SQL migrations are required.
+Deploy the backend before enabling the home calendar on iOS. Android may ignore location when displaying sessions and cannot safely edit a home session. No new scopes or SQL migrations are required.
+
+### Home calendar
+
+`GET /v1/home-weeks/{weekStart}` reads the authenticated owner’s independent `home-week/YYYY-MM-DD` document. An absent week returns revision 0 with an empty list without creating a record. The Monday through Sunday dates must be within 1900–9999. The first creation fixes the IANA timezone. Each date allows one home booking and one independent gym booking. Use the same workout, exercise, rest and superset validation as gym weeks, omitting `context`. Supersets set the sticky `structureVersion: 1` marker.
+
+Writes use the [home MCP commands](../internal/mcp/README.md) with `schedule:write`, the home revision and a UUID request ID. Move and edit target an existing booking UUID. Moves stay within the week and cannot replace another home booking. The REST endpoint is read-only. Gym writes from iOS 1.7.20 and Android cannot overwrite the home document. A phone starts a separate editable home session snapshot. Moving or removing a booking never rewrites an active session or history.
 
 ### Explicit workout history recovery
 

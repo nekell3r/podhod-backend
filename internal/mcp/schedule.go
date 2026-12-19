@@ -29,19 +29,19 @@ type weekWriteInput struct {
 
 type moveWorkoutInput struct {
 	WeekStart        string `json:"week_start" jsonschema:"The Monday starting the workout's current week, as YYYY-MM-DD."`
-	WorkoutID        string `json:"workout_id" jsonschema:"The scheduled workout ID from get_training_week."`
+	WorkoutID        string `json:"workout_id" jsonschema:"The scheduled workout ID from the corresponding gym or home week."`
 	ToDate           string `json:"to_date" jsonschema:"Unoccupied destination date within the same week, as YYYY-MM-DD."`
-	ExpectedRevision int64  `json:"expected_revision" jsonschema:"Current revision returned by get_training_week."`
+	ExpectedRevision int64  `json:"expected_revision" jsonschema:"Current revision returned by the corresponding gym or home week."`
 	RequestID        string `json:"request_id" jsonschema:"UUID; reuse only for an identical retry."`
 }
 
 type scheduledRestInput struct {
 	WeekStart                string `json:"week_start" jsonschema:"The Monday starting the workout's week, as YYYY-MM-DD."`
-	WorkoutID                string `json:"workout_id" jsonschema:"The scheduled workout ID from get_training_week."`
+	WorkoutID                string `json:"workout_id" jsonschema:"The scheduled workout ID from the corresponding gym or home week."`
 	ExerciseID               string `json:"exercise_id" jsonschema:"Planned exercise ID, not catalog ID."`
 	RestSeconds              int    `json:"between_sets_seconds" jsonschema:"Rest between sets in seconds, from 0 to 600."`
 	RestAfterExerciseSeconds int    `json:"after_exercise_seconds" jsonschema:"Rest after exercise (0–600 seconds)."`
-	ExpectedRevision         int64  `json:"expected_revision" jsonschema:"Current revision returned by get_training_week."`
+	ExpectedRevision         int64  `json:"expected_revision" jsonschema:"Current revision returned by the corresponding gym or home week."`
 	RequestID                string `json:"request_id" jsonschema:"UUID; reuse only for an identical retry."`
 }
 

@@ -16,7 +16,7 @@ type handler struct {
 
 func NewHandler(svc *service.Service, resourceMetadataURL string) *sdkmcp.StreamableHTTPHandler {
 	h := &handler{service: svc, resourceMetadataURL: resourceMetadataURL}
-	server := sdkmcp.NewServer(&sdkmcp.Implementation{Name: "podhod", Version: "1.2.1"}, nil)
+	server := sdkmcp.NewServer(&sdkmcp.Implementation{Name: "podhod", Version: "1.3.0"}, nil)
 
 	falseHint := false
 	trueHint := true
@@ -77,7 +77,7 @@ func NewHandler(svc *service.Service, resourceMetadataURL string) *sdkmcp.Stream
 	}, h.replaceTemplate)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:  "get_training_week",
-		Title: "Read a dated training week",
+		Title: "Read a dated gym week",
 		Description: "Read the connected account's schedule for the week beginning on the specified Monday. " +
 			"Supply YYYY-MM-DD and an IANA timezone. This read never creates a week or changes the " +
 			"recurring template. Includes plannedMuscleVolume using direct + 0.5 * indirect set counts; custom exercises with unknown IDs remain unmapped.",
@@ -86,7 +86,7 @@ func NewHandler(svc *service.Service, resourceMetadataURL string) *sdkmcp.Stream
 	}, h.getWeek)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:  "replace_training_week",
-		Title: "Replace one dated training week",
+		Title: "Replace one dated gym week",
 		Description: "Replace the planned workouts for exactly one specified week. Read it first and send " +
 			"its expected_revision. Keep existing IDs when retaining workouts and exercises. This " +
 			"does not edit the recurring template, an active workout snapshot, or history.",
@@ -95,7 +95,7 @@ func NewHandler(svc *service.Service, resourceMetadataURL string) *sdkmcp.Stream
 	}, h.replaceWeek)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:  "move_scheduled_workout",
-		Title: "Move a planned workout",
+		Title: "Move a planned gym workout",
 		Description: "Move one scheduled workout to another date in the same specified week, preserving its " +
 			"exercises and ID. An occupied day is a conflict, never an implicit overwrite or swap. " +
 			"Read the week's latest revision first. Does not move a started or finished session.",
@@ -104,13 +104,48 @@ func NewHandler(svc *service.Service, resourceMetadataURL string) *sdkmcp.Stream
 	}, h.moveWorkout)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:  "update_planned_exercise_rest",
-		Title: "Set rest in a planned workout",
+		Title: "Set rest in a planned gym workout",
 		Description: "Set rest between sets and rest after an exercise in one dated planned workout. " +
 			"Durations are seconds. Read the week's latest revision first. Does not change an " +
 			"active session's snapshot or an already running timer.",
 		Annotations: editHints,
 		Meta:        oauthMetadata(ScopeScheduleWrite),
 	}, h.setScheduledRest)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{
+		Name: "get_home_training_week", Title: "Read a dated home week",
+		Description: "Read the separate home schedule. Gym workouts on the same dates are in get_training_week. Does not create a week.",
+		Annotations: readHints, Meta: oauthMetadata(ScopeScheduleRead),
+	}, h.getHomeWeek)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{
+		Name: "create_home_workout", Title: "Schedule a home workout",
+		Description: "Add one home workout on an empty home date. Gym bookings do not block it. No cycle or context. Read get_home_training_week first. Leaves gym, active and history unchanged.",
+		Annotations: editHints, Meta: oauthMetadata(ScopeScheduleWrite),
+	}, h.createHomeWorkout)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{
+		Name: "update_home_workout", Title: "Edit a home workout",
+		Description: "Replace only the selected home booking in place. Preserve retained IDs and supersets. Use move_home_workout for dates. Read get_home_training_week first. Leaves gym, active and history unchanged.",
+		Annotations: replaceHints, Meta: oauthMetadata(ScopeScheduleWrite),
+	}, h.updateHomeWorkout)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{
+		Name: "move_home_workout", Title: "Move a home workout",
+		Description: "Move only this home booking to a free home date within the same Monday–Sunday week. Never swap or overwrite. Read get_home_training_week first. Leaves gym, active and history unchanged.",
+		Annotations: editHints, Meta: oauthMetadata(ScopeScheduleWrite),
+	}, h.moveHomeWorkout)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{
+		Name: "update_home_exercise_rest", Title: "Set planned home exercise rest",
+		Description: "Change only the specified home plan card rest (0–600 seconds). Read get_home_training_week first. Leaves gym, active and history unchanged.",
+		Annotations: editHints, Meta: oauthMetadata(ScopeScheduleWrite),
+	}, h.setHomeRest)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{
+		Name: "delete_home_workout", Title: "Delete a home booking",
+		Description: "Remove only the specified home booking when explicitly requested. Read get_home_training_week first. Leaves gym, active and history unchanged.",
+		Annotations: replaceHints, Meta: oauthMetadata(ScopeScheduleWrite),
+	}, h.deleteHomeWorkout)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{
+		Name: "compare_workouts", Title: "Compare completed workouts",
+		Description: "Compare a completed session (default latest) with the previous matching session and all earlier matching history in one call. Gym matches cycle and variant or plan identity, home matches title and exercises. Deltas are current minus previous. Missing metrics are unknown, RIR 5 means 5 or more. No notes or raw sets.",
+		Annotations: readHints, Meta: sdkmcp.Meta{"securitySchemes": []securityScheme{{Type: "oauth2", Scopes: []string{ScopeWorkoutRead, ScopeScheduleRead}}}},
+	}, h.compareWorkouts)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:  "get_active_workout",
 		Title: "Read active workout",
